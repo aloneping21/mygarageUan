@@ -2,6 +2,9 @@
 <html lang="th">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
@@ -393,6 +396,7 @@ tbody tr:hover td { background: #fafbfc; }
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
         ออกจากระบบ
       </button>
+      <div id="sb-version" style="text-align:center;font-size:10.5px;color:var(--text3);margin-top:8px;font-family:var(--mono)"></div>
     </div>
   </aside>
 
@@ -2516,6 +2520,10 @@ var USERS = [
 var nextId = 6;
 
 var currentUser = null;
+
+/* เวอร์ชันโค้ด — ใช้เช็กว่าเครื่องโหลดโค้ดใหม่แล้วหรือยัง (ถ้าตัวเลขไม่ตรง = ยังเป็นของเก่า ให้ Ctrl+Shift+R) */
+var BUILD_VERSION = '2026-12-07a';
+try{ document.addEventListener('DOMContentLoaded', function(){ var v=document.getElementById('sb-version'); if(v) v.textContent='v'+BUILD_VERSION; }); }catch(e){}
 
 /* ══════════════════════════════════════════
    SUPABASE (cloud data layer)
