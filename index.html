@@ -1973,6 +1973,23 @@ tbody tr:hover td { background: #fafbfc; }
 </div>
 </div>
 
+<!-- TRANSFER CAR MODAL (ย้ายรถไปเจ้าของใหม่) -->
+<div class="overlay" id="m-transfer-car">
+<div class="modal" style="width:560px;max-height:90vh;display:flex;flex-direction:column">
+  <div class="mhead"><span class="mtitle">🔁 ย้ายรถไปเจ้าของใหม่</span><button class="mclose" onclick="closeM('m-transfer-car')">✕</button></div>
+  <div class="mbody" style="overflow-y:auto;flex:1">
+    <div id="tc-car" style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:12px;font-size:14px"></div>
+    <label class="lbl">ค้นหาเจ้าของใหม่ (ลูกค้า / บริษัท)</label>
+    <input class="ctrl" id="tc-search" placeholder="ชื่อ / เบอร์โทร / ทะเบียน..." oninput="renderTransferResults(this.value)" autocomplete="off" />
+    <div id="tc-results" style="margin-top:10px;border:1px solid var(--border);border-radius:8px;max-height:320px;overflow-y:auto"></div>
+  </div>
+  <div class="mfoot" style="display:flex;justify-content:space-between;gap:8px">
+    <button class="btn btn-outline" onclick="transferCarToNewCust()">➕ สร้างลูกค้าใหม่ แล้วย้ายรถไป</button>
+    <button class="btn btn-outline" onclick="closeM('m-transfer-car')">ยกเลิก</button>
+  </div>
+</div>
+</div>
+
 <!-- STOCK ITEM MODAL -->
 <div class="overlay" id="m-stock-item">
 <div class="modal" style="width:620px">
@@ -2511,7 +2528,7 @@ const PERMS = {
   owner:   { dashboard:true,  workorders:true,  'wo-detail':true, customers:true,  'customer-detail':true, stock:true, 'stock-detail':true, suppliers:true, claims:true,  invoices:true,  receipts:true,  reports:true,  expenses:true,  users:true, settings:true, mechanics:true, 'parts-sales':true, 'body-paint':true, 'br-detail':true },
   manager: { dashboard:true,  workorders:true,  'wo-detail':true, customers:true,  'customer-detail':true, stock:true, 'stock-detail':true, suppliers:true, claims:true,  invoices:true,  receipts:true,  reports:true,  expenses:true,  users:false, settings:false, mechanics:false, 'parts-sales':true, 'body-paint':true, 'br-detail':true },
   cashier: { dashboard:true,  workorders:true,  'wo-detail':true, customers:true,  'customer-detail':true, stock:false, 'stock-detail':false, suppliers:false, claims:false, invoices:true,  receipts:false, reports:false, expenses:false, users:false, settings:false, mechanics:false, 'body-paint':false, 'br-detail':false },
-  clerk:   { dashboard:true,  workorders:true,  'wo-detail':true, customers:true,  'customer-detail':true, stock:true,  'stock-detail':true,  suppliers:true,  claims:true,  invoices:true,  receipts:true,  reports:false, expenses:true,  users:false, settings:false, mechanics:true,  'parts-sales':true, 'body-paint':true, 'br-detail':true },
+  clerk:   { dashboard:true,  workorders:true,  'wo-detail':true, customers:true,  'customer-detail':true, stock:true,  'stock-detail':true,  suppliers:true,  claims:true,  invoices:true,  receipts:true,  reports:false, expenses:true,  users:false, settings:true,  mechanics:true,  'parts-sales':true, 'body-paint':true, 'br-detail':true },
 };
 
 var USERS = [
@@ -2522,7 +2539,7 @@ var nextId = 6;
 var currentUser = null;
 
 /* เวอร์ชันโค้ด — ใช้เช็กว่าเครื่องโหลดโค้ดใหม่แล้วหรือยัง (ถ้าตัวเลขไม่ตรง = ยังเป็นของเก่า ให้ Ctrl+Shift+R) */
-var BUILD_VERSION = '2026-12-07a';
+var BUILD_VERSION = '2026-12-16a';
 try{ document.addEventListener('DOMContentLoaded', function(){ var v=document.getElementById('sb-version'); if(v) v.textContent='v'+BUILD_VERSION; }); }catch(e){}
 
 /* ══════════════════════════════════════════
@@ -3731,6 +3748,24 @@ function custDocName(c) { return (c && c.name) ? custDisplayName(c) : ''; }
 function woCustLabel(w) { return (w && w.custName) || '(ไม่ระบุชื่อ)'; }
 function woCustPrint(w) { return (w && w.custName) || 'ลูกค้าเงินสด'; }
 
+/* ── ทะเบียนรถ: รถจำ "ทะเบียนเดิม" ไว้ใน car.oldPlates ──
+   เปลี่ยนป้ายแล้วใบงานเก่ายังเก็บทะเบียนเดิม (ตรงกับเอกสารที่ออกไป) แต่ประวัติซ่อมดึงมาครบทั้งเก่า+ใหม่ */
+function _np(p){ return String(p||'').replace(/\s/g,'').toLowerCase(); }
+/* ทะเบียนทุกเลขของรถคันเดียวกัน (ปัจจุบัน + เดิม) → {ทะเบียนแบบ normalize: true} */
+function plateKeysFor(plate){
+  var np=_np(plate), keys={};
+  if(!np) return keys;
+  keys[np]=true;
+  (typeof CUSTOMERS!=='undefined'?CUSTOMERS:[]).forEach(function(c){
+    (c.cars||[]).forEach(function(car){
+      var all=[car.plate].concat(car.oldPlates||[]).map(_np);
+      if(all.indexOf(np)>=0) all.forEach(function(k){ if(k) keys[k]=true; });
+    });
+  });
+  return keys;
+}
+function woMatchesPlate(w, keys){ return !!(w && keys[_np(w.plate)]); }
+
 /* ── ผูก WO / งานสีตัวถัง / เคลม กับรหัสลูกค้า (custId) ──
    เอกสารเก่าที่ยังไม่มี custId: หาจากทะเบียนก่อน แล้วค่อยเบอร์ (ต้องเจอคนเดียวเท่านั้น) */
 function findCustIdFor(doc) {
@@ -3862,7 +3897,7 @@ function filterCustomers(q) {
     var matchedRepair = repairAll.filter(function(c){
       /* ทะเบียน — highest priority */
       if (c.cars && c.cars.some(function(r){
-        return (r.plate||'').replace(/\s/g,'').toLowerCase().includes(ql);
+        return [r.plate].concat(r.oldPlates||[]).some(function(p){ return _np(p).includes(ql); });
       })) return true;
       /* ชื่อ */
       if (custDisplayName(c).toLowerCase().includes(ql)) return true;
@@ -3944,9 +3979,11 @@ function openCustDetail(id) {
         ? '<button class="btn btn-xs" style="background:var(--red-light);color:var(--red)" data-cid="'+id+'" data-ci="'+ci+'" onclick="confirmDelCar(this.dataset.cid,parseInt(this.dataset.ci))">🗑 ลบ</button>'
         : '';
       var carHistId = 'car-hist-'+id+'-'+ci;
-      var liveCount = WORK_ORDERS.filter(function(w){
-        return (w.plate||'').replace(/\s/g,'').toLowerCase() === r.plate.replace(/\s/g,'').toLowerCase();
-      }).length;
+      var _pk = plateKeysFor(r.plate);
+      var liveCount = WORK_ORDERS.filter(function(w){ return woMatchesPlate(w,_pk); }).length;
+      var transferBtn = canEdit
+        ? '<button class="btn btn-xs btn-outline" data-cid="'+id+'" data-ci="'+ci+'" onclick="openTransferCar(this.dataset.cid,parseInt(this.dataset.ci))">🔁 ย้ายรถ</button>'
+        : '';
       carsHtml += '<div class="car-block">'
         +'<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">'
         +'<div class="car-plate2">'+r.plate+'</div>'
@@ -3954,7 +3991,8 @@ function openCustDetail(id) {
         +(r.color?'<span style="font-size:11px;background:#f1f5f9;color:#475569;padding:2px 8px;border-radius:8px;font-weight:600">🎨 '+r.color+'</span>':'')
         +'<span style="font-size:16px;font-weight:800;color:#111">'+r.brand+'</span>'
         +(liveCount?'<button class="btn btn-sm btn-outline" onclick="toggleCarHistory(\''+carHistId+'\',\''+r.plate+'\',\''+id+'\','+(canEdit?'true':'false')+')">📋 ประวัติ ('+liveCount+')</button>':'<button class="btn btn-xs btn-outline" onclick="toggleCarHistory(\''+carHistId+'\',\''+r.plate+'\',\''+id+'\','+(canEdit?'true':'false')+')">📋 ประวัติ</button>')
-        +delCar+'</div></div>'
+        +transferBtn+delCar+'</div></div>'
+        +((r.oldPlates&&r.oldPlates.length)?'<div style="font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:3px 8px;margin-bottom:6px;display:inline-block">🔖 ทะเบียนเดิม: <b>'+r.oldPlates.join(', ')+'</b></div>':'')
         +'<div style="font-size:12.5px;color:var(--text2);line-height:1.7">'
         +'รุ่น: '+r.model+' | ปี: '+r.year+' | เครื่องยนต์: '+r.engine+'<br>'
         +'เลขตัวถัง: <span class="mono" style="font-size:11.5px">'+(r.vin||'—')+'</span>'
@@ -4045,6 +4083,71 @@ function confirmDelCar(custId, ci) {
   );
 }
 
+/* ── ย้ายรถ (พร้อมประวัติซ่อม) ไปลูกค้า/บริษัทอื่น ──
+   ประวัติซ่อมผูกกับทะเบียนรถ จึงตามรถไปเอง; ใบงานเก่ายังเป็นชื่อเจ้าของเดิม (ถูกต้องตามเอกสาร) */
+var _tcSrc = null, _tcCar = null, _tcPending = null;
+function openTransferCar(custId, ci) {
+  var c = CUSTOMERS.find(function(x){ return x.id===custId; });
+  if (!c || !c.cars || !c.cars[ci]) return;
+  _tcSrc = custId; _tcCar = c.cars[ci];
+  document.getElementById('tc-car').innerHTML = '🚗 <b>'+_tcCar.plate+'</b> — '+(_tcCar.brand||'')+' '+(_tcCar.model||'')
+    +'<div style="font-size:12px;color:var(--text3);margin-top:3px">เจ้าของปัจจุบัน: '+custDisplayName(c)+'</div>';
+  var inp = document.getElementById('tc-search'); if (inp) inp.value = '';
+  renderTransferResults('');
+  openM('m-transfer-car');
+  setTimeout(function(){ if (inp) inp.focus(); }, 120);
+}
+function renderTransferResults(q) {
+  var box = document.getElementById('tc-results'); if (!box) return;
+  q = (q||'').trim().toLowerCase().replace(/\s/g,'');
+  if (q.length < 2) { box.innerHTML = '<div style="padding:14px;text-align:center;color:var(--text3);font-size:13px">พิมพ์ชื่อ / เบอร์โทร / ทะเบียน ของเจ้าของใหม่ (อย่างน้อย 2 ตัว)</div>'; return; }
+  var res = CUSTOMERS.filter(function(c){
+    if (c.id === _tcSrc) return false;
+    var nm = (custDisplayName(c)+' '+(c.contact||'')+' '+(c.company||'')).toLowerCase().replace(/\s/g,'');
+    return nm.includes(q) || String(c.phone||'').replace(/\D/g,'').includes(q.replace(/\D/g,'')||'#')
+      || (c.cars||[]).some(function(r){ return _np(r.plate).includes(q); });
+  }).slice(0, 25);
+  if (!res.length) { box.innerHTML = '<div style="padding:14px;text-align:center;color:var(--text3);font-size:13px">ไม่พบลูกค้า — กด "➕ สร้างลูกค้าใหม่" ด้านล่าง</div>'; return; }
+  box.innerHTML = res.map(function(c){
+    return '<div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid var(--border)">'
+      +'<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:13.5px">'+custDisplayName(c)+'</div>'
+      +'<div style="font-size:12px;color:var(--text3)">'+(c.phone||'')+((c.cars||[]).length?' | 🚗 '+(c.cars||[]).map(function(r){return r.plate;}).join(', '):'')+'</div></div>'
+      +'<button class="btn btn-sm btn-primary" data-to="'+c.id+'" onclick="confirmTransferCar(this.dataset.to)">เลือก</button></div>';
+  }).join('');
+}
+function confirmTransferCar(toId) {
+  var src = CUSTOMERS.find(function(x){ return x.id===_tcSrc; });
+  var dst = CUSTOMERS.find(function(x){ return x.id===toId; });
+  if (!src || !dst || !_tcCar) return;
+  var car = _tcCar, srcId = _tcSrc;
+  closeM('m-transfer-car');
+  showConfirm('🔁 ย้ายรถ',
+    'ย้ายรถ <b>'+car.plate+'</b><br>จาก <b>'+custDisplayName(src)+'</b><br>ไปเป็นของ <b>'+custDisplayName(dst)+'</b> ?'
+    +'<div style="font-size:12.5px;color:var(--text3);margin-top:8px">ประวัติซ่อมทั้งหมดจะตามรถไป • ใบงานเก่ายังคงชื่อเจ้าของเดิม</div>',
+    function(){ if (doTransferCar(srcId, car, toId)) openCustDetail(toId); }, 'ย้ายรถ');
+}
+function transferCarToNewCust() {
+  var pend = { srcId:_tcSrc, car:_tcCar };
+  closeM('m-transfer-car');
+  openAddCust();          /* openAddCust ล้าง _tcPending — ตั้งค่าหลังเรียก */
+  _tcPending = pend;
+  document.getElementById('m-cust-title').textContent = '👤 สร้างเจ้าของใหม่ (แล้วย้ายรถ '+(pend.car?pend.car.plate:'')+' มาให้)';
+}
+function doTransferCar(srcId, car, toId) {
+  var src = CUSTOMERS.find(function(x){ return x.id===srcId; });
+  var dst = CUSTOMERS.find(function(x){ return x.id===toId; });
+  if (!src || !dst || !car) { showToast('❌ ย้ายรถไม่สำเร็จ'); return false; }
+  var idx = (src.cars||[]).indexOf(car);
+  if (idx < 0) { showToast('❌ ไม่พบรถคันนี้ที่เจ้าของเดิมแล้ว'); return false; }
+  src.cars.splice(idx, 1);
+  dst.cars = dst.cars || [];
+  dst.cars.push(car);
+  if (dst.type !== 'repair') dst.type = 'repair';   /* มีรถแล้ว = ลูกค้าซ่อมรถ */
+  if (typeof saveToLocalStorage === 'function') saveToLocalStorage();
+  showToast('🔁 ย้ายรถ '+car.plate+' ไปที่ '+custDisplayName(dst)+' แล้ว (ประวัติซ่อมตามไปด้วย)');
+  return true;
+}
+
 function confirmDelHistory(custId, idx, type) {
   var c = CUSTOMERS.find(function(x){ return x.id===custId; });
   if (!c) return;
@@ -4060,6 +4163,7 @@ function confirmDelHistory(custId, idx, type) {
 /* ── Add / Edit customer ──────────────────────────────────── */
 function openAddCust() {
   editingCustId = null;
+  _tcPending = null;
   document.getElementById('m-cust-title').textContent = '👤 เพิ่มลูกค้าใหม่';
   ['nc-name','nc-biz-name','nc-contact','nc-company','nc-taxid','nc-phone','nc-address'].forEach(function(id){
     var el=document.getElementById(id); if(el) el.value='';
@@ -4080,7 +4184,14 @@ function openEditCust(id) {
   var c = CUSTOMERS.find(function(x){ return x.id===id; });
   if (!c) return;
   editingCustId = id;
+  _tcPending = null;
   document.getElementById('m-cust-title').textContent = '✏️ แก้ไขข้อมูลลูกค้า';
+  /* ล้างทุกช่องก่อน — กันข้อมูลลูกค้า/บริษัทที่เปิดก่อนหน้าค้างอยู่ในแท็บอีกประเภท */
+  ['nc-name','nc-biz-name','nc-contact','nc-company','nc-taxid','nc-phone','nc-address'].forEach(function(fid){
+    var el=document.getElementById(fid); if(el) el.value='';
+  });
+  var _pfx=document.getElementById('nc-prefix'); if(_pfx) _pfx.value='คุณ';
+  var _bt=document.getElementById('nc-biz-type'); if(_bt) _bt.selectedIndex=0;
   var cls = c.custClass || (['บริษัท','ห้างหุ้นส่วน','ร้าน','หจก.'].includes(c.prefix) ? 'juristic' : 'person');
   document.querySelectorAll('input[name="cust-class"]').forEach(function(r){ r.checked=r.value===cls; });
   switchCustClass(cls);
@@ -4190,6 +4301,7 @@ function saveCust() {
       var engine = (document.getElementById('car-engine-'+i)||{value:'เบนซิน'}).value;
       if (engine==='อื่นๆ') engine = ((document.getElementById('car-engine-other-'+i)||{}).value||'อื่นๆ').trim();
       data.cars.push({
+        _ci: parseInt(i),   /* ลำดับรถเดิมในฟอร์ม — ใช้จับว่าเปลี่ยนทะเบียนจากเลขไหน (ลบทิ้งก่อนบันทึก) */
         plate, vin: vinVal||'—',
         brand, model, engine,
         year:  ((document.getElementById('car-year-'+i)||{}).value||'—').trim()||'—',
@@ -4205,7 +4317,25 @@ function saveCust() {
       ex.custClass=data.custClass; ex.type=data.type; ex.prefix=data.prefix;
       ex.name=data.name; ex.company=data.company; ex.contact=data.contact||'';
       ex.taxid=data.taxid; ex.phone=data.phone; ex.address=data.address;
-      if (data.type==='repair') ex.cars=data.cars;
+      var _plateChanged = [];
+      if (data.type==='repair') {
+        /* เปลี่ยนป้ายทะเบียน → เก็บเลขเดิมไว้ใน oldPlates (ประวัติซ่อมยังผูกกับรถคันนี้) */
+        var _oldCars = ex.cars || [];
+        data.cars.forEach(function(nc){
+          var oc = (nc._ci!=null) ? _oldCars[nc._ci] : null;
+          if (oc) {
+            var olds = (oc.oldPlates||[]).slice();
+            if (oc.plate && _np(oc.plate) !== _np(nc.plate)) {
+              if (olds.map(_np).indexOf(_np(oc.plate)) < 0) olds.push(oc.plate);
+              _plateChanged.push(oc.plate+' → '+nc.plate);
+            }
+            olds = olds.filter(function(p){ return _np(p) !== _np(nc.plate); });
+            if (olds.length) nc.oldPlates = olds;
+          }
+          delete nc._ci;
+        });
+        ex.cars = data.cars;
+      }
       var _synced = syncCustToDocs(ex);
     }
     editingCustId = null;
@@ -4213,12 +4343,18 @@ function saveCust() {
     closeM('m-customer');
     renderAllCustomers(canEdit);
     if (document.getElementById('view-customer-detail').classList.contains('active')) openCustDetail(ex.id);
-    showToast('✅ บันทึกข้อมูล '+custDisplayName(data)+' แล้ว'+(_synced?' | อัปเดต '+_synced+' ใบงาน':''));
+    showToast('✅ บันทึกข้อมูล '+custDisplayName(data)+' แล้ว'+(_synced?' | อัปเดต '+_synced+' ใบงาน':'')+(_plateChanged.length?' | เปลี่ยนทะเบียน '+_plateChanged.join(', ')+' (ประวัติซ่อมยังอยู่)':''));
   } else {
+    (data.cars||[]).forEach(function(nc){ delete nc._ci; });
     var newId = 'C'+String(nextCustId++).padStart(3,'0');
     data.id = newId;
     CUSTOMERS.push(data);
     closeM('m-customer');
+    /* มาจากปุ่ม "ย้ายรถ → สร้างลูกค้าใหม่": ย้ายรถเข้าลูกค้าใหม่นี้เลย */
+    if (_tcPending) {
+      var _p = _tcPending; _tcPending = null;
+      if (doTransferCar(_p.srcId, _p.car, newId)) { openCustDetail(newId); return; }
+    }
     renderAllCustomers(canEdit);
     showToast('✅ เพิ่มลูกค้า '+custDisplayName(data)+' แล้ว');
   }
@@ -5022,7 +5158,8 @@ function lookupPlate(plate) {
     if (badge) badge.innerHTML = '<span style="background:var(--green-light);color:var(--green);padding:2px 8px;border-radius:10px;font-weight:700;font-size:12px">✅ ลูกค้าเดิม</span>';
     /* Show history */
     if (histPanel && histList) {
-      var woHist = WORK_ORDERS.filter(function(w){ return (w.plate||'').replace(/\s/g,'').toLowerCase() === (found.plate||'').replace(/\s/g,'').toLowerCase(); });
+      var _fpk = plateKeysFor(found.plate);
+      var woHist = WORK_ORDERS.filter(function(w){ return woMatchesPlate(w,_fpk); });
       var hist = (foundCust.history||[]);
       if (woHist.length || hist.length) {
         histPanel.style.display = '';
@@ -7198,7 +7335,19 @@ function switchWOTab(tab, el) {
 function filterWOList(q) {
   q = (q||'').trim().toLowerCase();
   var list = getWOList();
-  if (q) list = list.filter(function(w){ return (w.plate||'').toLowerCase().replace(/\s/g,'').includes(q.replace(/\s/g,'')); });
+  if (q) {
+    var qn = q.replace(/\s/g,'');
+    /* รถที่เปลี่ยนป้าย: ค้นทะเบียนใหม่ก็เจอใบงานเก่า (ทะเบียนเดิม) ด้วย และกลับกัน */
+    var extra = {};
+    (typeof CUSTOMERS!=='undefined'?CUSTOMERS:[]).forEach(function(c){
+      (c.cars||[]).forEach(function(car){
+        if (!car.oldPlates || !car.oldPlates.length) return;
+        var all = [car.plate].concat(car.oldPlates).map(_np);
+        if (all.some(function(k){ return k && k.includes(qn); })) all.forEach(function(k){ if(k) extra[k]=true; });
+      });
+    });
+    list = list.filter(function(w){ var wp=_np(w.plate); return wp.includes(qn) || !!extra[wp]; });
+  }
   renderWOList(list);
 }
 
@@ -7211,10 +7360,26 @@ function getWOList() {
   return WORK_ORDERS;
 }
 
+/* "dd/mm/yy" (พ.ศ. 2 หลัก) → ตัวเลขเรียงได้ yymmdd; ไม่มี/ผิดรูปแบบ = 0 */
+function _woDateKey(s) {
+  var m = String(s||'').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (!m) return 0;
+  var y = parseInt(m[3],10); if (y < 100) y += 2500;
+  return y*10000 + parseInt(m[2],10)*100 + parseInt(m[1],10);
+}
+function _woNum(id) { return parseInt(String(id||'').replace(/\D/g,''),10) || 0; }
+
 function renderWOList(list) {
   if (!list) list = getWOList();
   var tbody = document.getElementById('wo-list-tbody'); if (!tbody) return;
   var isDone = _woTab==='done';
+  /* เรียงใหม่สุดก่อน: แท็บ "เสร็จแล้ว" ตามวันที่เสร็จ, แท็บอื่นตามวันรับ; วันเดียวกันเรียงเลข WO มาก→น้อย */
+  list = list.slice().sort(function(a, b){
+    var ka = _woDateKey(isDone ? (a.doneDate||a.date) : a.date);
+    var kb = _woDateKey(isDone ? (b.doneDate||b.date) : b.date);
+    if (kb !== ka) return kb - ka;
+    return _woNum(b.id) - _woNum(a.id);
+  });
 
   // counters
   document.getElementById('wo-cnt-all').textContent       = WORK_ORDERS.length;
@@ -11661,9 +11826,9 @@ function renderCdetHist(plate, q) {
   q = rawQ.toLowerCase();
   /* ต้องพิมพ์ ≥2 ตัวอักษรจึงจะค้นหา — ป้องกันผลลัพธ์ท่วมจาก 1 ตัว */
   var activeQ = q.length >= 2 ? q : '';
-  var allWOs = WORK_ORDERS.filter(function(w){
-    return (w.plate||'').replace(/\s/g,'').toLowerCase() === plate.replace(/\s/g,'').toLowerCase();
-  }).sort(function(a,b){ return (b.id||'').localeCompare(a.id||''); });
+  var _hpk = plateKeysFor(plate);
+  var allWOs = WORK_ORDERS.filter(function(w){ return woMatchesPlate(w,_hpk); })
+    .sort(function(a,b){ return (b.id||'').localeCompare(a.id||''); });
   var filtered = activeQ ? allWOs.filter(function(w){
     var parts = (w.parts||[]).map(function(p){ return (p.name||'').toLowerCase(); }).join(' ');
     return parts.includes(activeQ) || (w.desc||'').toLowerCase().includes(activeQ);
@@ -11774,9 +11939,9 @@ function renderCdetHist(plate, q) {
 function renderCarHistPanel(elId, plate, q) {
   var el = document.getElementById(elId); if (!el) return;
   q = (q||'').trim().toLowerCase();
-  var allWOs = WORK_ORDERS.filter(function(w){
-    return (w.plate||'').replace(/\s/g,'').toLowerCase() === plate.replace(/\s/g,'').toLowerCase();
-  }).sort(function(a,b){ return (b.id||'').localeCompare(a.id||''); });
+  var _hpk2 = plateKeysFor(plate);
+  var allWOs = WORK_ORDERS.filter(function(w){ return woMatchesPlate(w,_hpk2); })
+    .sort(function(a,b){ return (b.id||'').localeCompare(a.id||''); });
 
   /* Filter by part name if query */
   var filtered = q ? allWOs.filter(function(w){
