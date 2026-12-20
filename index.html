@@ -2539,7 +2539,7 @@ var nextId = 6;
 var currentUser = null;
 
 /* เวอร์ชันโค้ด — ใช้เช็กว่าเครื่องโหลดโค้ดใหม่แล้วหรือยัง (ถ้าตัวเลขไม่ตรง = ยังเป็นของเก่า ให้ Ctrl+Shift+R) */
-var BUILD_VERSION = '2026-12-16a';
+var BUILD_VERSION = '2026-12-20a';
 try{ document.addEventListener('DOMContentLoaded', function(){ var v=document.getElementById('sb-version'); if(v) v.textContent='v'+BUILD_VERSION; }); }catch(e){}
 
 /* ══════════════════════════════════════════
@@ -2758,7 +2758,14 @@ function refreshCurrentView(){
     else if(id==='suppliers'){ if(typeof initSuppliers==='function') initSuppliers(); }
     else if(id==='mechanics'){ if(typeof renderMechGrid==='function') renderMechGrid(); }
     else if(id==='parts-sales'){ if(typeof initPartsSalesView==='function') initPartsSalesView(); }
-    else if(id==='wo-detail'){ if(typeof _currentWOId!=='undefined' && _currentWOId && typeof renderWODetailContent==='function') renderWODetailContent(_currentWOId, false); }
+    else if(id==='wo-detail'){
+      if(typeof _currentWOId!=='undefined' && _currentWOId && typeof renderWODetailContent==='function'){
+        /* วาดใหม่เฉพาะเมื่อใบงานนี้เปลี่ยนจริง และคงโหมดเดิมไว้ (เช่น โหมดคืนอะไหล่) — ไม่งั้นเด้งออกทุก ~10 วิ */
+        var _cw = WORK_ORDERS.find(function(x){ return x.id===_currentWOId; });
+        var _cj = _cw ? JSON.stringify(_cw) : '';
+        if(_cj !== _woDetailRenderedJson) renderWODetailContent(_currentWOId, (typeof _returnMode!=='undefined') ? _returnMode : false);
+      }
+    }
   }catch(e){ console.warn('[rt rerender]', e); }
 }
 
@@ -7249,6 +7256,7 @@ var _woTab     = 'all';
 var _woCancelMode = false;
 var _currentWOId  = null;
 var _returnMode   = false;
+var _woDetailRenderedJson = '';
 var _wdStock      = null;
 var _quoteVAT     = false;
 var _receiptVAT   = false;
@@ -7625,6 +7633,7 @@ function openWODetail(woId) {
 
 function renderWODetailContent(woId, returnMode) {
   var w = WORK_ORDERS.find(function(x){ return x.id===woId; }); if (!w) return;
+  _woDetailRenderedJson = JSON.stringify(w);   /* จำสถานะที่วาดล่าสุด — refreshCurrentView จะวาดใหม่เฉพาะเมื่อใบงานเปลี่ยน */
   var showAmt = ['owner','manager','clerk'].includes(currentUser ? currentUser.role : '');
   var canEdit = ['owner','manager','clerk'].includes(currentUser ? currentUser.role : '');
   var isDone  = w.status==='เสร็จแล้ว';
@@ -7945,6 +7954,8 @@ function updateWOPart(woId, pi, field, val) {
       initInvoices && initInvoices();
     }
   }
+  /* หน้าจออัปเดตตรงจุดแล้ว — นับว่าวาดตรงกับข้อมูลล่าสุด ไม่ต้องวาดใหม่ทั้งหน้า */
+  if (woId === _currentWOId) _woDetailRenderedJson = JSON.stringify(w);
 }
 
 function togglePartTrial(woId, pi) {
