@@ -2539,7 +2539,7 @@ var nextId = 6;
 var currentUser = null;
 
 /* เวอร์ชันโค้ด — ใช้เช็กว่าเครื่องโหลดโค้ดใหม่แล้วหรือยัง (ถ้าตัวเลขไม่ตรง = ยังเป็นของเก่า ให้ Ctrl+Shift+R) */
-var BUILD_VERSION = '2026-12-20a';
+var BUILD_VERSION = '2026-12-22a';
 try{ document.addEventListener('DOMContentLoaded', function(){ var v=document.getElementById('sb-version'); if(v) v.textContent='v'+BUILD_VERSION; }); }catch(e){}
 
 /* ══════════════════════════════════════════
@@ -2571,14 +2571,31 @@ function buildDbSnapshot(){
   _dbSnap.__settings = JSON.stringify((typeof SHOP_SETTINGS!=='undefined'?SHOP_SETTINGS:{})||{});
 }
 
+/* ดึงทุกแถวของตาราง — Supabase ส่งได้ครั้งละไม่เกิน 1,000 แถว จึงดึงทีละหน้าจนครบ
+   (เดิมใช้ .limit() ครั้งเดียว → อะไหล่เกิน 1,000 ชิ้นหายจากหน้าจอ)
+   คืน array ของ {id,data} หรือ throw ถ้าหน้าไหนดึงไม่สำเร็จ (ห้ามคืนข้อมูลครึ่งๆ กลางๆ) */
+var SUPA_PAGE = 1000;
+async function _fetchAllRows(tbl){
+  var all = [], from = 0;
+  while (true) {
+    var res = await sb.from(tbl).select('id,data').order('id', {ascending:true}).range(from, from + SUPA_PAGE - 1);
+    if (res.error) throw res.error;
+    var rows = res.data || [];
+    all = all.concat(rows);
+    if (rows.length < SUPA_PAGE) break;
+    from += SUPA_PAGE;
+    if (from > 200000) break;   /* กันวนไม่จบ */
+  }
+  return all;
+}
+
 /* โหลดข้อมูลทั้งหมดจาก Supabase -> ใส่ array global */
 async function loadFromSupabase(){
   if(!sb) throw new Error('supabase client not ready');
   var tbls = Object.keys(DB_TABLES);
   await Promise.all(tbls.map(async function(tbl){
-    var res = await sb.from(tbl).select('id,data').limit(2000);
-    if(res.error) throw res.error;
-    window[DB_TABLES[tbl]] = (res.data||[]).map(function(r){ return r.data; });
+    var rows = await _fetchAllRows(tbl);
+    window[DB_TABLES[tbl]] = rows.map(function(r){ return r.data; });
   }));
   var sres = await sb.from('settings').select('data').eq('id','shop').maybeSingle();
   if(sres.data && sres.data.data && typeof SHOP_SETTINGS!=='undefined') Object.assign(SHOP_SETTINGS, sres.data.data);
@@ -2646,8 +2663,9 @@ async function pullFromSupabase(){
     var tbls = Object.keys(DB_TABLES);
     for(var i=0;i<tbls.length;i++){
       var tbl = tbls[i];
-      var res = await sb.from(tbl).select('id,data').limit(5000);
-      if(res.error) continue;
+      var res;
+      /* ดึงครบทุกหน้า; ถ้าหน้าไหนพลาด ข้ามตารางนี้รอบนี้ (ไม่งั้นแถวที่ขาดจะถูกเข้าใจว่าโดนลบ) */
+      try { res = { data: await _fetchAllRows(tbl) }; } catch(e) { continue; }
       var gvar = DB_TABLES[tbl];
       var arr = window[gvar]; if(!arr) continue;
       if(!_dbSnap[tbl]) _dbSnap[tbl] = {};
