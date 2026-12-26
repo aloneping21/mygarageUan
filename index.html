@@ -2539,7 +2539,7 @@ var nextId = 6;
 var currentUser = null;
 
 /* เวอร์ชันโค้ด — ใช้เช็กว่าเครื่องโหลดโค้ดใหม่แล้วหรือยัง (ถ้าตัวเลขไม่ตรง = ยังเป็นของเก่า ให้ Ctrl+Shift+R) */
-var BUILD_VERSION = '2026-12-22a';
+var BUILD_VERSION = '2026-12-26a';
 try{ document.addEventListener('DOMContentLoaded', function(){ var v=document.getElementById('sb-version'); if(v) v.textContent='v'+BUILD_VERSION; }); }catch(e){}
 
 /* ══════════════════════════════════════════
@@ -15251,14 +15251,34 @@ function renderBRDetail(brId) {
   /* ── RIGHT: parts + summary ── */
   var parts = b.parts || [];
   var pt = parts.reduce(function(s,p){ return s+(parseFloat(p.price)||0)*(parseFloat(p.qty)||1); }, 0);
+  var brInline = canEdit && !isDone;   /* แก้ชื่อ/จำนวน/ราคาในตารางได้ (แบบหน้างานซ่อม) */
+  var _inpSt = 'font-family:var(--mono);font-size:13px;padding:4px 6px;border:1px solid var(--border2);border-radius:5px;background:var(--bg)';
   var pRows = parts.map(function(p,pi){
     var sub = (parseFloat(p.price)||0)*(parseFloat(p.qty)||1);
-    return '<tr>'
+    var dAttr = ' data-brid="'+b.id+'" data-pi="'+pi+'"';
+    var nameCell = brInline
+      ? '<input type="text" value="'+String(p.name||'').replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'"'+dAttr
+        +' onchange="updateBRPart(this.dataset.brid,parseInt(this.dataset.pi),\'name\',this.value)"'
+        +' style="width:100%;min-width:180px;font-size:13.5px;padding:4px 8px;border:1px solid var(--border2);border-radius:5px;background:var(--bg)" />'
+      : p.name;
+    var qtyCell = brInline
+      ? '<div style="display:inline-flex;align-items:center;gap:5px;justify-content:center">'
+        +'<input type="number" min="0.1" step="0.5" value="'+(p.qty||1)+'"'+dAttr
+        +' onchange="updateBRPart(this.dataset.brid,parseInt(this.dataset.pi),\'qty\',this.value)"'
+        +' style="width:64px;text-align:center;'+_inpSt+'" />'
+        +'<span style="font-size:11.5px;color:var(--text3)">'+(p.unit||'')+'</span></div>'
+      : fmtQty(p.qty||1)+(p.unit?' <span style="font-size:11.5px;color:var(--text3)">'+p.unit+'</span>':'');
+    var priceCell = brInline
+      ? '<input type="number" min="0" step="any" value="'+(parseFloat(p.price)||0)+'"'+dAttr
+        +' onchange="updateBRPart(this.dataset.brid,parseInt(this.dataset.pi),\'price\',this.value)"'
+        +' style="width:96px;text-align:right;'+_inpSt+'" />'
+      : '฿'+fmtPrice(p.price||0);
+    return '<tr style="vertical-align:middle">'
       +'<td style="text-align:center;color:var(--text3);font-size:12px">'+(pi+1)+'</td>'
-      +'<td>'+p.name+'</td>'
-      +'<td class="mono" style="text-align:center">'+fmtQty(p.qty||1)+(p.unit?' <span style="font-size:11.5px;color:var(--text3)">'+p.unit+'</span>':'')+'</td>'
-      +'<td class="mono" style="text-align:right">฿'+fmtPrice(p.price||0)+'</td>'
-      +'<td class="mono" style="text-align:right;color:var(--green);font-weight:600">฿'+fmtPrice(sub)+'</td>'
+      +'<td>'+nameCell+'</td>'
+      +'<td class="mono" style="text-align:center">'+qtyCell+'</td>'
+      +'<td class="mono" style="text-align:right">'+priceCell+'</td>'
+      +'<td class="mono" style="text-align:right;color:var(--green);font-weight:600" id="br-part-sub-'+b.id+'-'+pi+'">฿'+fmtPrice(sub)+'</td>'
       +(canEdit && !isDone ? '<td style="text-align:center"><button onclick="removeBRPart(\''+b.id+'\','+pi+')" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:14px">✕</button></td>' : '<td></td>')
       +'</tr>';
   }).join('');
@@ -15266,10 +15286,10 @@ function renderBRDetail(brId) {
   var partsCard = '<div class="card" style="margin-bottom:14px">'
     +'<div class="card-header"><span>📦</span><span class="card-title">อะไหล่ / วัสดุ</span></div>'
     +(pRows
-      ? '<div class="tbl-wrap"><table style="table-layout:fixed;width:100%"><thead><tr>'
+      ? '<div class="tbl-wrap"><table style="'+(brInline?'':'table-layout:fixed;')+'width:100%"><thead><tr>'
         +'<th style="width:32px;text-align:center">#</th><th>รายการ</th>'
-        +'<th style="width:110px;text-align:center">จำนวน</th>'
-        +'<th style="width:100px;text-align:right">ราคา/หน่วย</th>'
+        +'<th style="width:120px;text-align:center">จำนวน</th>'
+        +'<th style="width:120px;text-align:right">ราคา/หน่วย</th>'
         +'<th style="width:100px;text-align:right">รวม</th>'
         +'<th style="width:32px"></th>'
         +'</tr></thead><tbody>'+pRows+'</tbody></table></div>'
@@ -15280,7 +15300,7 @@ function renderBRDetail(brId) {
     +'<div class="card-header"><span>💰</span><span class="card-title">สรุปค่าใช้จ่าย</span></div>'
     +'<div style="padding:14px 18px;display:flex;justify-content:flex-end">'
     +'<div style="width:220px">'
-    +(pt?'<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px;border-bottom:1px solid var(--border)"><span style="color:var(--text2)">อะไหล่</span><span class="mono">฿'+fmtPrice(pt)+'</span></div>':'')
+    +(pt?'<div style="display:flex;justify-content:space-between;padding:5px 0;font-size:13.5px;border-bottom:1px solid var(--border)"><span style="color:var(--text2)">อะไหล่</span><span class="mono" id="br-sum-parts-'+b.id+'">฿'+fmtPrice(pt)+'</span></div>':'')
     +'<div style="display:flex;justify-content:space-between;padding:10px 0 2px;font-size:16px;font-weight:800"><span>รวม</span><span class="mono" style="color:var(--accent)" id="br-sum-grand-'+b.id+'">฿'+fmtPrice(pt)+'</span></div>'
     +'</div></div></div>';
 
@@ -15390,6 +15410,29 @@ function saveBRParts() {
   closeM('m-br-parts');
   renderBRDetail(_brCurrentId);
   showToast('✅ บันทึกอะไหล่ '+b.parts.length+' รายการแล้ว');
+}
+
+/* แก้ชื่อ/จำนวน/ราคา อะไหล่ในหน้า BR — อัปเดตเฉพาะยอดรวม ไม่วาดทั้งหน้า (ช่องที่กำลังพิมพ์ไม่หาย) */
+function updateBRPart(brId, pi, field, val) {
+  var b = BODY_ORDERS.find(function(x){ return x.id===brId; }); if (!b) return;
+  var p = b.parts && b.parts[pi]; if (!p) return;
+  if (field==='name') {
+    var nm = String(val||'').trim();
+    if (!nm) { showToast('❌ ชื่อรายการห้ามว่าง'); renderBRDetail(brId); return; }
+    p.name = nm;
+  }
+  if (field==='qty')   p.qty   = Math.max(0.1, parseFloat(val)||0.1);
+  if (field==='price') p.price = Math.max(0,   parseFloat(val)||0);
+  var sub = (parseFloat(p.price)||0)*(parseFloat(p.qty)||1);
+  var subEl = document.getElementById('br-part-sub-'+brId+'-'+pi);
+  if (subEl) subEl.textContent = '฿'+fmtPrice(sub);
+  var pt = (b.parts||[]).reduce(function(s,x){ return s+(parseFloat(x.price)||0)*(parseFloat(x.qty)||1); }, 0);
+  var ptEl = document.getElementById('br-sum-parts-'+brId);
+  var gdEl = document.getElementById('br-sum-grand-'+brId);
+  if (ptEl) ptEl.textContent = '฿'+fmtPrice(pt);
+  if (gdEl) gdEl.textContent = '฿'+fmtPrice(pt);
+  if (!ptEl && pt) renderBRDetail(brId);   /* แถว "อะไหล่" ยังไม่มี (เดิมยอด 0) → วาดใหม่ให้แสดง */
+  saveToLocalStorage();
 }
 
 function removeBRPart(brId, pi) {
